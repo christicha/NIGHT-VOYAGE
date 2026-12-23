@@ -1,0 +1,31 @@
+name: night-voyage
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:3786}
+    ports:
+      - "127.0.0.1:3786:3786"
+    volumes:
+      - stories:/data
+      - keys:/keys
+  proxy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      SITE: ${PUBLIC_ORIGIN:-http://127.0.0.1:3786}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+volumes:
+  stories:
+  keys:
+  certs:

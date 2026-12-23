@@ -1,0 +1,13 @@
+*.db*
+*.sqlite*
+*.key
+*.pem
+*.zip
+*.log
+.env*
+!.env.example
+node_modules/
+data/
+backups/
+secrets/
+.DS_Store

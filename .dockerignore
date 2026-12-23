@@ -1,0 +1,11 @@
+**
+!package.json
+!server.ts
+!backend/
+!backend/*.ts
+!frontend/
+!frontend/*.ts
+!frontend/*.html
+!frontend/*.css
+!game/
+!game/*.ts
