@@ -3,6 +3,19 @@ import {validModel} from './settings.ts'
 import {adjustmentTool} from '../game/turns.ts'
 import type {Game} from '../game/books.ts'
 import type {Memory} from '../game/memory.ts'
+import {readFileSync} from 'node:fs'
+import {resolve} from 'node:path'
+const skillFiles:Record<string,string>={
+ 'deepseek-flash':'deepseek-flash.md',
+ 'deepseek-v4-pro':'deepseek-v4-pro.md',
+ 'gpt-4o-mini':'gpt-4o-mini.md',
+ 'gpt-4.1-mini':'gpt-4.1-mini.md'
+}
+function skill(model:string){
+ const file=skillFiles[model]
+ if(!file)return ''
+ try{return readFileSync(resolve(process.cwd(),'config','skills',file),'utf8').trim()}catch{return ''}
+}
 export function field(v:unknown,max=60){
  if(typeof v!=='string'||!v.trim()||v.length>max) throw Error('请检查必填内容和长度')
  return v.trim()
@@ -15,7 +28,9 @@ export function model(b:Record<string,string>,stored:()=>string,target?:{game?:G
     validModel(b.provider,b.model)
     const key=field(b.key?.trim()||stored(),512),model=field(b.model,100)
     const tool=kind==='剧本'&&target?.game?adjustmentTool(target.game):undefined
-    const response=await fetch(base+'/chat/completions',{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model,messages,stream:!!emit,...(emit?{stream_options:{include_usage:true}}:{}),...tool,...(tool&&b.provider==='deepseek'?{thinking:{type:'disabled'}}:{})})})
+    const instructions=skill(model)
+    const promptMessages=instructions?messages.map((message,index)=>index===0&&message.role==='system'?{...message,content:message.content+'\\n\\n【模型 Skill】\\n'+instructions}:message):messages
+    const response=await fetch(base+'/chat/completions',{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model,messages:promptMessages,stream:!!emit,...(emit?{stream_options:{include_usage:true}}:{}),...tool,...(tool&&b.provider==='deepseek'?{thinking:{type:'disabled'}}:{})})})
     if(!response.ok)throw Error('API '+response.status+' · '+({401:'请检查密钥',402:'余额不足',429:'请求受限，请检查额度或稍后再试'}[response.status]||'请检查模型或服务状态'))
     const result=emit?await readCompletion(response,emit,tool?target?.game:undefined):await response.json()
     const u=result.usage

@@ -9,3 +9,6 @@
 !frontend/*.css
 !game/
 !game/*.ts
+!config/
+!config/skills/
+!config/skills/*.md
