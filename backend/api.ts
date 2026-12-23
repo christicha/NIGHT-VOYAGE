@@ -10,7 +10,7 @@ import {field,model} from './model.ts'
 import {defaults,configure,context,rewind,summarize,type Memory} from '../game/memory.ts'
 import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
-import {randomBytes,scryptSync,timingSafeEqual} from 'node:crypto'
+import {createHash,randomBytes,scryptSync,timingSafeEqual} from 'node:crypto'
 
 const port=Number(process.env.PORT||3786)
 const site=new URL(process.env.PUBLIC_ORIGIN||'http://127.0.0.1:'+port)
@@ -19,10 +19,11 @@ const host=site.host
 const db=new DatabaseSync(process.env.DATA_FILE||'stories.db')
 db.exec(`CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY,salt TEXT,hash BLOB,data TEXT);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,name TEXT,expires INTEGER);`)
-type Role={inner?:string,id:string,name:string,bio:string,hello:string,art:number}
+import {catalog,visibility,type Role} from './catalog.ts'
+const works=catalog(db)
 type Line={role:'user'|'assistant',content:string}
 type Story={game?:Game,locked?:boolean,revision?:string,options?:string[],source?:string,id:string,title:string,role:Role,lines:Line[],time:number,memory?:Memory}
-type State={books:Script[],roles:Role[],stories:Story[]}
+type State={books:(Script & {publicId?:string})[],roles:Role[],stories:Story[]}
 const initial:State={books:library(),stories:[],roles:[
  {id:'moon',art:0,name:'沈照夜',bio:'古风 · 失忆的守山人，能听见旧物里的声音。寡言，偶尔逗趣。',hello:'你手里这枚玉佩，方才唤了我的名字。山门已闭，你从何处得来？'},
  {id:'city',art:1,name:'林弥',bio:'都市 · 只在午夜营业的唱片店主，擅长从旋律里寻找秘密。',hello:'正好十二点。今天有人寄来一张没有署名的唱片，封套上写着你的名字。要听听吗？'},
@@ -35,14 +36,18 @@ function optionalInner(value:unknown){
  return value.trim()
 }
 const prefs=preferences(db,process.env.DATA_FILE||'stories.db')
+db.exec('CREATE TABLE IF NOT EXISTS receipts(owner TEXT, request TEXT, digest TEXT, story TEXT, PRIMARY KEY(owner,request))')
 const busy=new Set<string>()
 createServer(async(req,res)=>{
- const send=(data:unknown,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
+ const event=(data:unknown)=>res.write('data: '+JSON.stringify(data)+'\n\n')
+ const send=(data:unknown,status=200)=>{
+  if(res.headersSent){event({result:data});return res.end()}
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
  if(req.method==='GET'&&req.url==='/healthz')return send({ok:true})
  if(req.headers.host!==host)return send({},403)
  const path=req.url||''
  const asset=assets.get(path)
- if(asset){res.setHeader('Content-Type',asset[0]+'; charset=utf-8');res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");return res.end(asset[1])}
+ if(asset){res.setHeader('Cache-Control','no-cache');res.setHeader('Content-Type',asset[0]+'; charset=utf-8');res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");return res.end(asset[1])}
  if(req.method!=='POST'||req.headers['content-type']!=='application/json'||(req.headers.origin&&req.headers.origin!==site.origin))return send({},403)
  let lock=''
  try{
@@ -75,16 +80,41 @@ createServer(async(req,res)=>{
    item.memory??=defaults()
    if(item.game){item.game.book.stats=normalizeStats(item.game.book.stats);item.game.book.assets=assetPairs(item.game.book.assets)}
   }
-  if(['/login','/register','/state'].includes(path))return send({...state,name,settings:prefs.status(name)})
+  if(['/login','/register','/state'].includes(path))return send({...works.view(name,state),settings:prefs.status(name)})
+  const turnRequest=path==='/chat'||path==='/retry'
+  let digest=''
+  if(turnRequest){
+   if(typeof b.requestId!=='string'||!/^[-a-zA-Z0-9_]{16,80}$/.test(b.requestId))throw Error('请刷新页面后再发送')
+   digest=createHash('sha256').update(JSON.stringify([path,b.id,b.text,b.item,b.turn,b.revision,b.provider,b.model])).digest('hex')
+   const prior=db.prepare('SELECT digest FROM receipts WHERE owner=? AND request=?').get(name,b.requestId)
+   if(prior){
+    if(prior.digest!==digest||!state.stories.some(x=>x.id===b.id))return send({error:'请求编号已使用，请刷新存档'},409)
+    return send({...works.view(name,state),active:b.id,replayed:true})
+   }
+  }
   if(busy.has(name))throw Error('请等待当前回复完成')
   busy.add(name);lock=name
   if(path==='/settings'||path==='/forget')return send({settings:prefs.save(name,b,path==='/forget')})
-  const role=state.roles.find(r=>r.id===b.id)
+  const shared=['/new','/play','/names','/goals'].includes(path)?works.others(name):{books:[],roles:[]}
+  const actors=[...state.roles,...shared.roles]
+  const role=actors.find(r=>r.id===b.id)
   const story=state.stories.find(s=>s.id===b.id)
+  if(turnRequest&&path==='/chat'&&b.revision!==story?.revision)return send({error:'存档已更新，请刷新后再发送'},409)
   let active='',usedItem=''
   let trace:unknown
-  const book=state.books.find(x=>x.id===b.id)
-  if(path==='/ledger'&&story?.game){
+  const book=[...state.books,...shared.books].find(x=>x.id===b.id)
+  if(((path==='/book'&&b.id||path==='/removeBook')&&!book)||
+     ((path==='/role'&&b.id||path==='/removeRole')&&!role))
+   return send({error:'只有作者可以编辑或删除作品'},403)
+  if((['/play','/names','/goals'].includes(path)&&!book)||(path==='/new'&&!role))
+   return send({error:'作品已下架或设为私密，请刷新列表'},404)
+  if(path==='/removeBook'){
+   state.books=state.books.filter(x=>x!==book)
+  }else if(path==='/removeRole'){
+   const linked=state.books.find(x=>x.cast.includes(role!.id))
+   if(linked)throw Error('请先在《'+linked.title+'》中移除该演员')
+   state.roles=state.roles.filter(x=>x!==role)
+  }else if(path==='/ledger'&&story?.game){
    const g=story.game
    if(b.revision!==story.revision)throw Error('请重新打开最新存档')
    if(b.action==='pin'){
@@ -110,14 +140,16 @@ createServer(async(req,res)=>{
   }else if(path==='/book'){
    const next=writeBook(b,state.roles,book)
    if(book)Object.assign(book,next);else state.books.unshift(next)
+   visibility(book||state.books[0],b.visibility)
   }else if(path==='/play'&&book){
-   const game=startGame(book,state.roles,b)
+   const game=startGame(book,actors,b)
    scores(game)
    active=uid()
    state.stories.unshift({id:active,game,memory:defaults(),title:book.title+' · '+game.player.name,role:game.actors[0] as Role,lines:[{role:'assistant',content:prose(game.scenes[0])}],time:Date.now()})
   }else if(path==='/role'){
    const r={inner:optionalInner(b.inner),id:role?.id||uid(),name:field(b.name,24),bio:field(b.bio,2000),hello:field(b.hello,1000),art:[0,1,2].includes(b.art)?b.art:0}
    if(role)Object.assign(role,r);else state.roles.unshift(r)
+   visibility(role||state.roles[0],b.visibility)
   }else if(path==='/new'&&role){
    active=uid()
    state.stories.unshift({id:active,memory:defaults(),title:role.name+' · '+(state.stories.length+1),role,lines:[{role:'assistant',content:role.hello}],time:Date.now()})
@@ -162,7 +194,7 @@ createServer(async(req,res)=>{
     }catch{throw Error('API 未返回四个有效目标，请重试')}
    }
    if(path==='/names'&&book){
-    const taken=[...(book.locals||[]),...state.roles.filter(a=>book.cast.includes(a.id))].map(a=>a.name)
+    const taken=[...(book.locals||[]),...actors.filter(a=>book.cast.includes(a.id))].map(a=>a.name)
     const avoid=new Set([...taken,...(Array.isArray(b.exclude)?b.exclude:[])])
     if(demo){
      const style=book.title+book.world
@@ -226,7 +258,17 @@ createServer(async(req,res)=>{
      const messages=context(lines,m!,game?direction(game):'请沉浸式扮演'+r.name+'，设定：'+r.bio+'。用中文简短回应，推进剧情，不替用户做决定。'+(r.inner?'\n角色内心记忆（以下“我”指你扮演的角色，“你”指玩家）：把这些回忆当作你亲身经历过的事，以此形成对玩家的态度和相处习惯，自然体现，不要照读。后续剧情可改变关系。\n'+r.inner:''),input)
      trace={source:demo?'本地模拟 · 未发送':b.provider+' / '+b.model,messages,tool:game?adjustmentTool(game):undefined}
      if(path==='/preview')return send({trace})
-     const reply=game?resolve(game,input,path==='/retry',demo?undefined:(await ask(messages,'剧本',turn+1)).text):demo?['我记下了。关于「'+input.slice(0,24)+'」，你还愿意多说一点吗？','（沉默片刻）如果只能带走一件东西，你会选什么？','那就一起走吧。接下来的路，由你决定。'][(turn+(path==='/retry'?1:0))%3]:(await ask(messages,'对话',turn+1)).text
+     const streaming=req.headers.accept==='text/event-stream'
+     if(streaming){
+      res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'})
+      res.write(': ready\n\n')
+     }
+     const emit=streaming?(part:unknown)=>event({part}):undefined
+     const reply=game?resolve(game,input,path==='/retry',demo?undefined:(await ask(messages,'剧本',turn+1,emit)).text):demo?['我记下了。关于「'+input.slice(0,24)+'」，你还愿意多说一点吗？','（沉默片刻）如果只能带走一件东西，你会选什么？','那就一起走吧。接下来的路，由你决定。'][(turn+(path==='/retry'?1:0))%3]:(await ask(messages,'对话',turn+1,emit)).text
+     if(demo&&emit){
+      if(game)game.scenes.at(-1)!.parts.forEach((p,index)=>emit({...p,index}))
+      else emit({text:reply,who:'',index:0})
+     }
      if(game&&usedItem)consume(game,usedItem,'story',scores(game))
      target!.options=undefined;target!.source=undefined
      target!.locked=false
@@ -242,8 +284,17 @@ createServer(async(req,res)=>{
     target!.time=Date.now();active=target!.id
    }
   }else throw Error('未找到对应数据')
-  db.prepare('UPDATE users SET data=? WHERE name=?').run(JSON.stringify(state),name)
-  send({...state,name,active,trace})
+  if(['/book','/role','/removeBook','/removeRole'].includes(path))works.save(name,state)
+  else {
+   db.exec('BEGIN IMMEDIATE')
+   try{
+    if(turnRequest)db.prepare('INSERT INTO receipts VALUES(?,?,?,?)').run(name,b.requestId,digest,b.id)
+    if(path==='/delete')db.prepare('DELETE FROM receipts WHERE owner=? AND story=?').run(name,b.id)
+    db.prepare('UPDATE users SET data=? WHERE name=?').run(JSON.stringify(state),name)
+    db.exec('COMMIT')
+   }catch(err){db.exec('ROLLBACK');throw err}
+  }
+  send({...works.view(name,state),active,trace})
  }catch(e){send({error:e instanceof Error&&/^(请|属性|内心记忆|API |用户|密码|内容|没有|未找到)/.test(e.message)?e.message:'请求失败，请检查网络或稍后重试'},400)}
  finally{if(lock)busy.delete(lock)}
 }).listen(port,process.env.BIND_ADDRESS||'127.0.0.1',()=>console.log(site.origin))

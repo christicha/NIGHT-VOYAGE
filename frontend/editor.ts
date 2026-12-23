@@ -1,9 +1,9 @@
-type Book={castBonds?:Record<string,Bond[]>,locals?:Local[],origins?:string,modes?:Pair[]|string,assets?:Pair[],intro?:string,id:string,title:string,world:string,goal?:string,opening:string,cast:string[],stats:Stat[],traits:Pair[]|string,art:number}
+type Book=Work & {castBonds?:Record<string,Bond[]>,locals?:Local[],origins?:string,modes?:Pair[]|string,assets?:Pair[],intro?:string,id:string,title:string,world:string,goal?:string,opening:string,cast:string[],stats:Stat[],traits:Pair[]|string,art:number}
 type Scene={place:string,parts:{who:string,text:string}[],events:{title:string,detail:string,key:string,delta:number,after:number}[]}
 type Game={book:Book,player:{traitDetail?:string,modeDetail?:string,mode?:string,name:string,age:number,gender:string,background:string,trait:string},actors:Role[],scenes:Scene[]}
 function shelf(){
  main.innerHTML='<small>✦　NIGHT VOYAGE　 /　剧场</small>'+row('<h1>选择你的故事</h1>'+space+btn('book','＋ 创作剧本','',true))+
- '<p>选择剧本，写下你的身份。每一次行动，都会改变后面的故事。</p><div class="grid">'+state.books.map(b=>`<article>${art(b.art,b.id)}<div class="pad"><small>${b.cast.length+(b.locals?.length||0)} 位演员　·　${b.stats.length} 项属性</small><h2>${esc(b.title)}</h2><p>${esc(b.intro||b.world)}</p><div class="castNames">${[...(b.locals||[]).map(a=>esc(a.name)),...b.cast.map(id=>esc(state.roles.find(a=>a.id===id)?.name||''))].join('　/　')}</div>${row(btn('play','进入剧本　↗',b.id,true)+btn('book','编辑',b.id))}</div></article>`).join('')+'</div>'
+ '<p>选择剧本，写下你的身份。每一次行动，都会改变后面的故事。</p>'+workTabs()+'<div class="grid">'+state.books.filter(inShelf).map(b=>`<article>${art(b.art,b.id)}<div class="pad">${credit(b)}<small>${b.cast.length+(b.locals?.length||0)} 位演员　·　${b.stats.length} 项属性</small><h2>${esc(b.title)}</h2><p>${esc(b.intro||b.world)}</p><div class="castNames">${[...(b.locals||[]).map(a=>esc(a.name)),...b.cast.map(id=>esc(state.roles.find(a=>a.id===id)?.name||''))].join('　/　')}</div>${row(btn('play','进入剧本　↗',b.id,true)+manage(b,'book'))}</div></article>`).join('')+'</div>'
 }
 type Local={name:string,bio:string,relation:string,favor?:number,bonds?:Bond[],inner:string,hello:string}
 let previousDesign:Record<string,any>|undefined
@@ -64,7 +64,7 @@ async function generateDesign(section:string,button:HTMLButtonElement){
 function bookForm(b?:Book){
  previousDesign=undefined
  const gen=(part:string)=>btn('design',config.provider==='demo'?'✧ 生成示例':'✧ AI 生成',part)
- popup(b?'编辑剧本':'创作剧本','book',`
+ popup(b?'编辑剧本':'创作剧本','book',`${sharing(b,true)}
  <label>故事设定<textarea name="world" required rows="5" maxlength="9000" placeholder="从一句话开始，写下世界背景、玩家身份和故事规则。">${esc(b?.world||'')}</textarea></label>
  <div class="designBar">${btn('design',config.provider==='demo'?'✦ 生成开局示例':'✦ AI 生成开局配置','all',true)}<button type="button" data-a="restoreDesign" hidden>恢复上次生成前的内容</button></div>
  <p id="designStatus" role="status">${config.provider==='demo'?'模拟模式按题材套用本地示例。真实生成请先在首页配置模型。':'将大纲、当前配置和已选演员设定发送至 '+labels[config.provider]+'。每次生成单独计费。'} 保存前可自由修改。</p>
@@ -82,7 +82,7 @@ function bookForm(b?:Book){
  <div id="locals">${(b?.locals||[]).map(localCard).join('')}</div>
  ${btn('addLocal','＋ 添加专属人物')}
  <details><summary>从角色库选角 · 可选</summary>
- ${[...new Set([...(b?.cast||[]),...state.roles.map(x=>x.id)])].map(id=>state.roles.find(x=>x.id===id)!).map(a=>`<div class="linked"><label class="actor"><input type="checkbox" name="cast" value="${a.id}" ${b?.cast.includes(a.id)?'checked':''}><b>${esc(a.name)}</b>　${esc(a.hello.slice(0,55))}</label><fieldset ${b?.cast.includes(a.id)?'':'disabled hidden'}>${bonds(b?.castBonds?.[a.id])}</fieldset></div>`).join('')}</details></fieldset>
+ ${[...new Set([...(b?.cast||[]),...state.roles.filter(x=>x.mine).map(x=>x.id)])].map(id=>state.roles.find(x=>x.id===id)!).map(a=>`<div class="linked"><label class="actor"><input type="checkbox" name="cast" value="${a.id}" ${b?.cast.includes(a.id)?'checked':''}><b>${esc(a.name)}</b> · ${a.visibility==='public'?'公开':'私密'}　${esc(a.hello.slice(0,55))}</label><fieldset ${b?.cast.includes(a.id)?'':'disabled hidden'}>${bonds(b?.castBonds?.[a.id])}</fieldset></div>`).join('')}</details></fieldset>
  <fieldset>${row('<b>初始资产</b>'+space+gen('items'))}
  <p>每行填写物品名称和用途。没有初始物品时可留空。</p>
  <div id="assets">${(b?.assets||[]).map(assetRow).join('')}</div>${btn('addPair','＋ 添加物品','assets')}</fieldset>

@@ -1,6 +1,6 @@
 const innerOutline=['#我和你的关系','#我对你的看法','#我们一起经历过的重要事','#我们最近一次见面/交流时…','#和你相处的小习惯'].join('\n\n')+'\n'
 function popup(title:string,action:string,fields:string,submit:string,id=''){
- modal.innerHTML=row('<h2>'+title+'</h2>'+space+btn('close','×'))+`<form id="${action}" data-id="${id}">${fields}<output></output><button class="primary">${submit}</button></form>`
+ modal.innerHTML=row('<h2>'+esc(title)+'</h2>'+space+btn('close','×'))+`<form id="${action}" data-id="${id}">${fields}<output></output><button class="primary">${submit}</button></form>`
  if(!modal.open)modal.showModal()
 }
 function auth(reg=false){

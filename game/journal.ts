@@ -9,7 +9,7 @@ export function grant(g:Game,scene:Scene,items:Item[]=[]){
  check(Array.isArray(items)&&items.length<=2)
  scene.items=items.map(x=>{
   check(Number.isInteger(x.delta)&&Math.abs(x.delta)<=10&&(!x.delta||g.book.stats.some(s=>s.key===x.key)))
-  return {name:str(x.name,40),detail:str(x.detail,200),key:x.delta?x.key:'',delta:x.delta,source:'第 '+(g.scenes.length-1)+' 回合',id:randomUUID()}
+  return {name:str(x.name,40),detail:str(x.detail,200),key:x.delta?x.key:'',delta:x.delta,source:'第 '+g.scenes.length+' 回合',id:randomUUID()}
  })
 }
 export function consume(g:Game,id:string,mode:string,values:Record<string,number>){

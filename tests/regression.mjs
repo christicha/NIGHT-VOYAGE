@@ -60,6 +60,10 @@ await import('../backend/api.ts')
 const base='http://127.0.0.1:3799/'
 let cookie=''
 async function call(path,data={},status=200){
+ if(['chat','retry'].includes(path)){
+  const current=await call('state')
+  data={requestId:crypto.randomUUID(),revision:current.stories.find(s=>s.id===data.id)?.revision,...data}
+ }
  const r=await real(base+path,{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify(data)})
  if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
  const json=await r.json()

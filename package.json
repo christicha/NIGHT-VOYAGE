@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.ts",
-    "test": "node tests/settings.mjs && node tests/regression.mjs && node tests/origin.mjs"
+    "test": "node tests/settings.mjs && node tests/regression.mjs && node tests/origin.mjs && node tests/catalog.mjs && node tests/stream.mjs"
   },
   "engines": {"node": ">=24.12"}
 }

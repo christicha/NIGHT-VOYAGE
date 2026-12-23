@@ -15,11 +15,11 @@ export function adjustmentTool(g:Game){
  const obj=(properties:Record<string,unknown>)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false})
  const name='apply_stat_changes'
  const parameters=obj({
-  place:text,
-  parts:{type:'array',items:obj({who:{type:'string',enum:['',...g.actors.map(a=>a.name)]},text})},
+  place:{...text,minLength:1,maxLength:120},
+  parts:{type:'array',minItems:3,maxItems:50,items:obj({who:{type:'string',enum:['',...g.actors.map(a=>a.name)]},text:{...text,minLength:1,maxLength:3000}})},
   items:{type:'array',maxItems:2,items:obj({name:text,detail:text,key:{type:'string',enum:['',...g.book.stats.map(s=>s.key)]},delta:{type:'integer',minimum:-10,maximum:10}})},
   events:{type:'array',minItems:2,maxItems:4,items:obj({
-   category:{type:'string',enum:['剧情','关系','发现','战斗','抉择']},priority:{type:'string',enum:['一般','重要','关键']},person:text,effect:text,title:text,detail:text,key:{type:'string',enum:Object.keys(scores(g))},delta:{type:'integer',minimum:-10,maximum:10}
+   category:{type:'string',enum:['剧情','关系','发现','战斗','抉择']},priority:{type:'string',enum:['一般','重要','关键']},person:text,effect:text,title:text,detail:text,key:{type:'string',enum:Object.keys(scores(g))},delta:{type:'integer',enum:Array.from({length:21},(_,i)=>i-10).filter(Boolean)}
   })}
  })
  return {tools:[{type:'function',function:{name,description:'提交本回合场景与事件，对指定属性或关系指标执行有符号的增减。只能调用一次。',parameters}}],tool_choice:{type:'function',function:{name}}}
@@ -53,9 +53,21 @@ function demo(g:Game,input:string,retry:boolean){
 export function resolve(g:Game,input:string,retry:boolean,raw?:string){
  try{
   const data=raw===undefined?demo(g,input,retry):JSON.parse(raw)
+  function exact(value:unknown,allowed:string[]){
+   check(!!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(k=>allowed.includes(k)))
+  }
+  exact(data,['place','parts','items','events'])
+  if(data.items!==undefined){
+   check(Array.isArray(data.items))
+   for(const item of data.items){
+    exact(item,['name','detail','key','delta'])
+    check(item.delta!==0?typeof item.key==='string':item.key==='')
+   }
+  }
   const names=g.actors.map(a=>a.name)
   check(Array.isArray(data.parts)&&data.parts.length>=3&&data.parts.length<=50)
   const parts=data.parts.map((p:{who:string,text:string})=>{
+   exact(p,['who','text'])
    check(p.who===''||names.includes(p.who))
    return {who:p.who,text:str(p.text,3000)}
   })
@@ -64,6 +76,9 @@ export function resolve(g:Game,input:string,retry:boolean,raw?:string){
   const values=scores(g)
   const links=g.actors.flatMap(a=>metrics(a).map(x=>x.field))
   const events:Change[]=data.events.map((e:Change)=>{
+   check(e.category===undefined||['剧情','发现','战斗','抉择','关系'].includes(e.category))
+   check(e.priority===undefined||['一般','重要','关键'].includes(e.priority))
+   for(const v of [e.person,e.effect])check(v===undefined||typeof v==='string')
    const key=str(e.key,64)
    check(Object.hasOwn(values,key)&&Number.isInteger(e.delta)&&e.delta!==0&&Math.abs(e.delta)<=10)
    check(Object.keys(e).every(x=>['title','detail','key','delta','category','priority','person','effect'].includes(x)))
@@ -72,10 +87,11 @@ export function resolve(g:Game,input:string,retry:boolean,raw?:string){
    values[key]=after
    return {category:['剧情','发现','战斗','抉择','关系'].includes(e.category||'')?e.category:links.includes(key)?'关系':'剧情',priority:['重要','关键'].includes(e.priority||'')?e.priority:'一般',person:String(e.person||'').slice(0,60),effect:String(e.effect||'').slice(0,160),status:'未解决',title:str(e.title,80),detail:str(e.detail,500),key,delta:after-before,after}
   })
+  check(new Set(events.map(e=>e.title)).size===events.length)
   check(events.some(e=>links.includes(e.key))&&events.some(e=>!links.includes(e.key)))
   const scene={place:str(data.place,120),parts,events}
+  grant(g,scene,raw===undefined&&g.scenes.length===1?[{name:'随身补给',detail:'恢复少量状态，也可交给同行者。',key:g.book.stats.find(x=>x.value<90)?.key||g.book.stats[0].key,delta:5}]:data.items)
   g.scenes.push(scene)
-  grant(g,scene,raw===undefined&&g.scenes.length===2?[{name:'随身补给',detail:'恢复少量状态，也可交给同行者。',key:g.book.stats.find(x=>x.value<90)?.key||g.book.stats[0].key,delta:5}]:data.items)
   return prose(scene)
  }catch{throw Error('API 剧情或事件格式不完整，本轮未结算，请重试')}
 }

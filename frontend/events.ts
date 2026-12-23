@@ -32,7 +32,7 @@ document.onclick=e=>{
  run(async()=>{
  if(a==='close'){modal.close();modal.innerHTML='';return}
  if(a==='register'||a==='login')return auth(a==='register')
- if(a==='home'||a==='actors'){page=a;return render()}
+ if(a==='home'||a==='actors'){page=a;if(state.name)await api('state');return render()}
  if(!state.name)return auth()
 
  const book=state.books.find(x=>x.id===id)
@@ -128,6 +128,11 @@ document.onclick=e=>{
   return
  }
  if(a==='removeLocal'){button.closest('.localCard')?.remove();return}
+ if(a==='shelf'){scope=id!;await api('state');return render()}
+ if(a==='removeBook'||a==='removeRole'){
+  const title=a==='removeBook'?book?.title:state.roles.find(x=>x.id===id)?.name
+  return popup('删除作品',a,'<p>确定删除「'+esc(title||'')+'」？删除后无法恢复，已有存档仍可继续。</p>','确认删除',id)
+ }
  if(a==='book')return bookForm(book)
  if(a==='play'&&book)return enterBook(book)
  if(a==='account')return popup('我的账号','logout','<p>'+esc(state.name)+'</p>','退出登录')
@@ -213,7 +218,7 @@ document.onclick=e=>{
   finally{area.readOnly=false;button.disabled=false}
   return
  }
- if(a==='role')return popup(r?'编辑角色':'创建角色','role',`<label>名字<input required name="name" maxlength="24" value="${esc(r?.name||'')}"></label><div>封面${choices('art',['月下山林','暮色都市','深空航行'],String(r?.art??0),['0','1','2'])}</div><label>角色设定<textarea required name="bio" maxlength="2000" rows="4">${esc(r?.bio||'')}</textarea></label><label>开场白<textarea required name="hello" maxlength="1000">${esc(r?.hello||'')}</textarea></label><section class="innerBox">
+ if(a==='role')return popup(r?'编辑角色':'创建角色','role',`${sharing(r,false)}<label>名字<input required name="name" maxlength="24" value="${esc(r?.name||'')}"></label><div>封面${choices('art',['月下山林','暮色都市','深空航行'],String(r?.art??0),['0','1','2'])}</div><label>角色设定<textarea required name="bio" maxlength="2000" rows="4">${esc(r?.bio||'')}</textarea></label><label>开场白<textarea required name="hello" maxlength="1000">${esc(r?.hello||'')}</textarea></label><section class="innerBox">
  <b>内心记忆 <small>可选</small></b>
  <p>描述这个角色对你的回忆与态度。聊天时，AI 会把这段当成“亲身经历过的事”。你可以保留 AI 生成的结果，也可以自己改写。</p>
  <div class="row">${btn('inner',config.provider==='demo'?'✧ 生成示例':'✧ AI 生成')}${btn('outline','填入提纲')}<button type="button" data-a="restore" hidden>恢复原稿</button></div>
@@ -245,6 +250,7 @@ document.onsubmit=e=>{
  const [turn,index]=form.dataset.id!.split('-').map(Number)
  return ledgerAction({...data,action:'edit',turn,index})
  }
+ if(action==='book'||action==='role')scope='all'
  if(action==='book'||action==='play'){
  const result=await api(action,{...data,id:form.dataset.id,assets:readPairs('assets'),origins:identities(),traits:readPairs('traits'),modes:readPairs('modes'),castBonds:readCast(),stats:statData(),cast:new FormData(form).getAll('cast'),locals:action==='book'?localRows():[]})
  page=action==='play'?result.active:'home'

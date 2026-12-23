@@ -1,4 +1,5 @@
 {$SITE} {
-    encode gzip
-    reverse_proxy app:3786
+    reverse_proxy app:3786 {
+        flush_interval -1
+    }
 }

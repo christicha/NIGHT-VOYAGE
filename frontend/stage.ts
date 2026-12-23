@@ -50,6 +50,6 @@ function render(){
  }else if(page==='saves'){
  main.innerHTML='<small>ARCHIVE</small><h1>我的存档</h1>'+(state.stories.length?[...state.stories].sort((a,b)=>b.time-a.time).map(x=>`<div class="panel row"><span><b>${esc(x.title)}</b><br><time>${x.game?'剧本':'单聊'} · ${esc(x.game?.book.title||x.role.name)} · ${(x.lines.length-1)/2} 轮 · ${new Date(x.time).toLocaleString()}</time></span>${btn('rename','改名',x.id)+btn('delete','删除',x.id)+btn('open','继续',x.id,true)}</div>`).join(''):'<p>还没有存档，选择一个剧本开始吧。</p>'+btn('home','浏览剧本'))
  }else{
- main.innerHTML=`<small>✦　NIGHT VOYAGE</small>${row('<h1>角色库</h1>'+space+btn('role','＋ 创建角色','',true))}<p>可以直接与角色聊天，也可以邀请他们出演剧本。每次新对话都会独立存档。</p><div class="grid">${state.roles.map(r=>`<article>${art(r.art,r.id)}<div class="pad"><h2>${esc(r.name)}</h2><p>${esc(r.bio)}</p>${row(btn('new','单独对话',r.id,true)+btn('role','编辑角色',r.id))}</div></article>`).join('')}</div>`
+ main.innerHTML=`<small>✦　NIGHT VOYAGE</small>${row('<h1>角色库</h1>'+space+btn('role','＋ 创建角色','',true))}<p>可以直接与角色聊天，也可以邀请他们出演剧本。每次新对话都会独立存档。</p>${workTabs()}<div class="grid">${state.roles.filter(inShelf).map(r=>`<article>${art(r.art,r.id)}<div class="pad">${credit(r)}<h2>${esc(r.name)}</h2><p>${esc(r.bio)}</p>${row(btn('new','单独对话',r.id,true)+manage(r,'role'))}</div></article>`).join('')}</div>`
  }
 }

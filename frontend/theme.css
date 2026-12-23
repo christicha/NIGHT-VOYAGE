@@ -129,3 +129,15 @@ dialog:has(#trace),dialog:has(#eventForm){width:min(760px,94%);overflow:auto;max
 
 
 
+.workTabs,.credit{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.workTabs button[aria-pressed=true]{color:#f9f5ff;background:#49366d;border-color:#b99aef}
+.credit{font-size:13px;color:#b9b3d3;margin-bottom:12px;overflow-wrap:anywhere}
+.credit span{padding:3px 9px;border-radius:8px;background:#38334d;color:#e2d6ff}
+.credit .published{background:#203d41;color:#97e9da}
+.sharing{margin:8px 0 20px}
+.sharing small{display:block;line-height:1.65}
+.pad .row{flex-wrap:wrap}
+.pad .row button{padding:10px 12px;white-space:nowrap}
+.pad button[data-a^=remove]{color:#ffadbe}
+.grid article{min-width:0;overflow-wrap:anywhere}
+.workTabs + .grid:empty::before{content:"这里还没有作品，切换到「全部」看看吧。";grid-column:1/-1;text-align:center;padding:42px 12px;color:#c4badc}
