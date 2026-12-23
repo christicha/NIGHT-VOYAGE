@@ -33,7 +33,8 @@ global.fetch=async(url,opts)=>{
   director=payload.messages[0].content
   const scene={place:'雪夜',parts:[{who:'',text:'飞船缓缓驶入港口。'},{who:sceneFail==='actor'?'陌生人':'pilot',text:'看到灯光了吗？'},{who:'pilot',text:'该返航了。'}],events:[{title:'观察',detail:'看清灯塔',key:'视力',delta:sceneFail==='delta'?999:5},{title:'戒备',detail:'犹豫',key:'pilot好感',delta:-4}]}
   assert.equal(payload.tool_choice.function.name,'apply_stat_changes')
-  assert.equal(payload.thinking.type,'disabled')
+  if(payload.model==='deepseek-flash'||payload.tools)assert.equal(payload.thinking.type,'disabled')
+  else assert.equal(payload.thinking,undefined)
   assert.deepEqual(payload.tools[0].function.parameters.properties.events.items.properties.key.enum,['视力','耐力','pilot好感','沈照夜好感'])
   if(sceneFail==='unknown')scene.events[1].key='隐藏属性'
   const tool={type:'function',function:{name:'apply_stat_changes',arguments:JSON.stringify(scene)}}
