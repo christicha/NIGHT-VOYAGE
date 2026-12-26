@@ -64,16 +64,15 @@ function legacy(stats:string):[string,number][]{
  })
 }
 export function cast(book:Script,roles:Actor[]){
- check(Array.isArray(book.cast)&&book.cast.length<=5)
+ check(Array.isArray(book.cast))
  const actors=[...(book.locals||[]),...book.cast.map(id=>roles.find(r=>r.id===id)!)]
  if(!actors.length)throw Error('请添加剧本人物，或从角色库选择一位演员')
- if(actors.length>10)throw Error('请将总人数控制在 10 人以内')
  check(actors.every(Boolean)&&new Set(actors.map(a=>a.name)).size===actors.length)
  return actors.map(a=>({...a,bonds:validateBonds(book.cast.includes(a.id)?book.castBonds?.[a.id]:a.bonds,a.favor)}))
 }
 function optional(x:unknown,max:number){return x?str(x,max):''}
 export function people(rows:Actor[]=[]){
- check(Array.isArray(rows)&&rows.length<=5)
+ check(Array.isArray(rows))
  return rows.map(p=>{
   const favor=Number(p.favor??0)
   check(Number.isInteger(favor)&&favor>=-100&&favor<=100)

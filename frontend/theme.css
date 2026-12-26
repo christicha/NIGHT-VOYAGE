@@ -141,3 +141,7 @@ dialog:has(#trace),dialog:has(#eventForm){width:min(760px,94%);overflow:auto;max
 .pad button[data-a^=remove]{color:#ffadbe}
 .grid article{min-width:0;overflow-wrap:anywhere}
 .workTabs + .grid:empty::before{content:"这里还没有作品，切换到「全部」看看吧。";grid-column:1/-1;text-align:center;padding:42px 12px;color:#c4badc}
+.feed .partial{border:1px solid #836ca8;background:#211d32;border-radius:16px;padding:16px;margin:16px 0;overflow-wrap:anywhere}
+.partial summary{cursor:pointer;color:#decaff;font-weight:600}
+.partial>p{font-size:13px;margin:12px 0}
+.partial .row{flex-wrap:wrap}

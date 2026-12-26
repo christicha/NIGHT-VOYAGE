@@ -34,6 +34,23 @@ document.onclick=e=>{
  if(a==='register'||a==='login')return auth(a==='register')
  if(a==='home'||a==='actors'){page=a;if(state.name)await api('state');return render()}
  if(!state.name)return auth()
+ if(a==='copyPartial'||a==='deletePartial'||a==='adoptPartial'){
+  const d=localDrafts(page).find(x=>x.id===id)
+  if(!d)throw Error('草稿不存在，请重新打开存档')
+  if(a==='adoptPartial'){
+   const input=($('#chat textarea') as HTMLTextAreaElement).value
+   await adoptDraft(state.stories.find(s=>s.id===page)!,d)
+   render()
+   if(input!==d.input)($('#chat textarea') as HTMLTextAreaElement).value=input
+  }else if(a==='copyPartial'){
+   await navigator.clipboard.writeText(d.parts.map(p=>p.who?p.who+'：“'+p.text+'”':p.text).join('\n\n'))
+   button.textContent='已复制'
+  }else if(confirm('删除这份本地草稿？正式存档不受影响。')){
+   forgetDraft(page,d.id)
+   button.closest('.partial')?.remove()
+  }
+  return
+ }
 
  const book=state.books.find(x=>x.id===id)
  if(a==='addPair'){
@@ -116,13 +133,13 @@ document.onclick=e=>{
   }finally{button.disabled=false;button.textContent='换一批'}
   return
  }
+ if(a&&/^(polish|restore|accept|dismiss)(World|Opening)$/.test(a))return polishDraft(a,button)
  if(a==='design')return generateDesign(id!,button)
  if(a==='restoreDesign'&&previousDesign){
   applyDesign($('#book') as HTMLFormElement,previousDesign)
   previousDesign=undefined;button.hidden=true;$('#designStatus').textContent='已恢复上次生成前的内容。';return
  }
  if(a==='addLocal'){
-  if(localRows().length>=5)throw Error('专属人物最多 5 位')
   $('#locals').insertAdjacentHTML('beforeend',localCard())
   ;($('#locals .localCard:last-child input') as HTMLInputElement).focus()
   return
@@ -283,7 +300,10 @@ document.onsubmit=e=>{
  input.disabled=button.disabled=true;button.textContent=state.stories.find(x=>x.id===page)?.game?'演绎中…':'回复中…'
  try{await api('chat',{id:page,...data,...config});edits.delete(page)}
  finally{if(panel)panel.inert=false;input.disabled=button.disabled=false;button.textContent='发送 ↑'}
- }else await api(action,{...data,id:form.dataset.id,art:Number(data.art)})
+ }else {
+  await api(action,{...data,id:form.dataset.id,art:Number(data.art)})
+  if(action==='delete')for(const d of localDrafts(form.dataset.id!))forgetDraft(form.dataset.id!,d.id)
+ }
  const draft=action==='memory'?($('#chat textarea') as HTMLTextAreaElement).value:''
  modal.close();modal.innerHTML='';render()
  if(draft||pendingText)($('#chat textarea') as HTMLTextAreaElement).value=draft||pendingText

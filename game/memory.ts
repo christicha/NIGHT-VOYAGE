@@ -32,9 +32,20 @@ export function context(lines:Message[],m:Memory,persona:string,input:string){
  if(left<0)throw Error('请增加上下文预算或缩短记忆')
  let i=lines.length
  while(i>=3&&messages.length<m.rounds*2){
-  const pair=lines.slice(i-2,i)
+  const pair=lines.slice(i-2,i).map(({role,content})=>({role,content}))
   const size=Buffer.byteLength(pair[0].content+pair[1].content)+40
-  if(size>left)break
+  if(size>left){
+   // Keep the end of the most recent exchange even when the full pair cannot fit.
+   if(i===lines.length&&left>=256){
+    const tail=(s:string,bytes:number)=>Buffer.from(s).subarray(-bytes).toString().replace(/^\uFFFD+/,'')
+    pair[0].content=tail(pair[0].content,Math.floor((left-48)/3))
+    pair[1].content=tail(pair[1].content,left-48-Buffer.byteLength(pair[0].content))
+    messages.unshift(...pair)
+    left=0
+    i-=2
+   }
+   break
+  }
   left-=size;messages.unshift(...pair);i-=2
  }
  m.used=messages.length/2

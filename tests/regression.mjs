@@ -1,3 +1,6 @@
+import {design} from '../game/design.ts'
+import {cast,people} from '../game/books.ts'
+import {finishStory} from '../backend/longform.ts'
 import {scores} from '../game/turns.ts'
 import assert from 'node:assert/strict'
 import {Script} from 'node:vm'
@@ -25,13 +28,24 @@ global.fetch=async(url,opts)=>{
   choicePrompt=JSON.parse(payload.messages[1].content)
   return Response.json({choices:[{message:{content:malformed?'["A","A","B","C"]':'["追问","离开","接受","拒绝"]'}}],usage:{prompt_tokens:51,completion_tokens:20}})
  }
+ if(payload.messages[0].content.startsWith('你是互动小说开场编辑')){
+  const input=JSON.parse(payload.messages[1].content)
+  assert.equal(input.故事设定,'荒芜的星球上只剩下一座灯塔。')
+  return Response.json({choices:[{message:{content:input.开场草稿+'塔顶传来微弱的电流声。'}}]})
+ }
+ if(payload.messages[0].content.startsWith('你是互动小说的故事设定编辑')){
+  assert.equal(payload.messages.length,2)
+  assert.equal(payload.messages[1].content,'荒芜的星球上只剩下一座灯塔。')
+  assert.equal(payload.tools,undefined)
+  return Response.json({choices:[{message:{content:'守塔人每晚都收到来自海底的回信。'}}]})
+ }
  if(payload.messages[0].content.startsWith('你是互动小说剧本设计师')){
   assert.match(payload.messages[1].content,/星球/)
   return Response.json({choices:[{message:{content:JSON.stringify({stats:[{key:'燃料',value:65},{key:'洞察',value:30}],traits:'测绘，飞行',origins:'领航员，医生',goal:'不应覆盖'})}}],usage:{prompt_tokens:30,completion_tokens:20}})
  }
  if(payload.messages[0].content.startsWith('你是长篇互动小说')){
   director=payload.messages[0].content
-  const scene={place:'雪夜',parts:[{who:'',text:'飞船缓缓驶入港口。'},{who:sceneFail==='actor'?'陌生人':'pilot',text:'看到灯光了吗？'},{who:'pilot',text:'该返航了。'}],events:[{title:'观察',detail:'看清灯塔',key:'视力',delta:sceneFail==='delta'?999:5},{title:'戒备',detail:'犹豫',key:'pilot好感',delta:-4}]}
+  const scene={place:'雪夜',parts:[{who:'',text:'飞船缓缓驶入港口。'.repeat(150)},{who:sceneFail==='actor'?'陌生人':'pilot',text:'看到灯光了吗？'},{who:'pilot',text:'该返航了。'}],events:[{title:'观察',detail:'看清灯塔',key:'视力',delta:sceneFail==='delta'?999:5},{title:'戒备',detail:'犹豫',key:'pilot好感',delta:-4}]}
   assert.equal(payload.tool_choice.function.name,'apply_stat_changes')
   if(payload.model==='deepseek-flash'||payload.tools)assert.equal(payload.thinking.type,'disabled')
   else assert.equal(payload.thinking,undefined)
@@ -55,7 +69,7 @@ global.fetch=async(url,opts)=>{
  assert.equal(payload.messages.at(-1).role,'user')
  checked=true
  }
- return Response.json({choices:[{message:{content:'success'}}],usage:{prompt_tokens:123,completion_tokens:6}})
+ return Response.json({choices:[{message:{content:'远航'.repeat(500)}}],usage:{prompt_tokens:123,completion_tokens:6}})
 }
 await import('../backend/api.ts')
 const base='http://127.0.0.1:3799/'
@@ -72,6 +86,25 @@ async function call(path,data={},status=200){
  return json
 }
 try{
+ {
+ const manual=Array.from({length:4},(_,i)=>({name:'演员'+i,bio:'原设定'+i,inner:''}))
+ const {patch}=await design({section:'people',world:'雪夜',locals:manual},[],false,async()=>({
+  text:JSON.stringify({locals:manual.slice(0,3).reverse().map(a=>({...a,bio:'改写',inner:a.name+'的回忆'}))})
+ }))
+ assert.deepEqual(patch.locals.map(a=>a.bio),manual.map(a=>a.bio))
+ assert.equal(patch.locals[0].inner,'演员0的回忆')
+ assert.deepEqual(patch.locals[3],manual[3])
+ const group=people(Array.from({length:20},(_,i)=>({name:'同行'+i,bio:'旅人'})))
+ assert.equal(cast({cast:group.slice(0,8).map(a=>a.id),locals:group.slice(8)},group).length,20)
+ const game={actors:manual,scenes:[{place:'河边',parts:[{who:'',text:'雨'}],events:[]}]}
+ const history=[{role:'system',content:'讲故事'}]
+ const out=await finishStory('雨',game,history,async()=>({text:JSON.stringify([{who:'演员0',text:'雪'.repeat(999)}])}),1)
+ assert.ok(out.includes('雪'.repeat(999)))
+ assert.equal(game.scenes.length,1)
+ let attempts=0
+ await assert.rejects(finishStory('雨',undefined,history,async()=>{attempts++;return {text:'……'}},1),/不足/)
+ assert.equal(attempts,2)
+ }
  const browserCode=await (await real(base+'app.js')).text()
  new Script(browserCode)
  const user={name:'A',password:'password123'}
@@ -124,7 +157,7 @@ try{
  assert.doesNotMatch(screens[1],/class="ledger"/)
  assert.equal(screens[2].match(/aria-label="编辑回复/g).length,4)
  assert.equal(screens[2].match(/data-index=/g).length,4)
- assert.equal(saved.lines[4].content,'success')
+ assert.equal(saved.lines[4].content,'远航'.repeat(500))
  assert.equal(saved.memory.rounds,50)
  assert.equal(saved.memory.usage[0].input,123)
  for(let i=3;i<=30;i++)await call('chat',{id,provider:'demo',text:i===3?'星桥初遇':'走路'+i})
@@ -274,6 +307,15 @@ try{
  assert.match(ui[3],/本回合事件/)
  assert.match(ui[4],/云舟/)
  const outline={world:'荒芜的星球上只剩下一座灯塔。',section:'all',provider:'demo',cast:[]}
+ const originalBooks=(await call('state')).books
+ for(const opening of ['雨停了。','']){
+  const result=await call('design',{...outline,...params,section:'plot',opening})
+  assert.deepEqual(result.patch,{opening:opening+'塔顶传来微弱的电流声。'})
+ }
+ await call('polishWorld',{world:' ',provider:'demo'},400)
+ assert.ok((await call('polishWorld',outline)).text.startsWith(outline.world))
+ assert.deepEqual(await call('polishWorld',{...outline,...params,opening:'不应发送',locals:[{name:'隐藏人物'}]}),{text:'守塔人每晚都收到来自海底的回信。'})
+ assert.deepEqual((await call('state')).books,originalBooks)
  const draft=(await call('design',outline)).patch
  assert.equal(draft.goal,undefined)
  assert.equal(draft.locals.length,2)

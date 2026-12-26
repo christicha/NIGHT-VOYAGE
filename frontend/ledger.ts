@@ -1,7 +1,7 @@
 let mapping=false
 function contacts(g:Game,fields:any,meter:any){
  const sorted=[...g.actors].sort((a:any,b:any)=>Number(!!b.pinned)-Number(!!a.pinned))
- return row(btn('map','人物', 'list',!mapping)+btn('map','关系图','graph',mapping)+space+'<small>'+sorted.length+'/18</small>')+
+ return row(btn('map','人物', 'list',!mapping)+btn('map','关系图','graph',mapping)+space+'<small>'+sorted.length+' 人</small>')+
  (mapping?'<div class="network"><b>你 · '+esc(g.player.name)+'</b>'+sorted.map(a=>'<div><em>'+esc(a.relation||'相识')+'</em><b>'+esc(a.name)+'</b></div>').join('')+'</div>':
  sorted.map((a:any)=>{
  const seen=g.scenes.flatMap(t=>t.parts).reverse().find(p=>p.who===a.name)

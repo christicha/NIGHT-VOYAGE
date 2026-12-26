@@ -22,7 +22,7 @@ function sharing(w:Work|undefined,book:boolean){
 }
 type Role=Work & {bonds?:Bond[],relation?:string,favor?:number,inner?:string,id:string,name:string,bio:string,hello:string,art:number}
 import type {Memory} from '../game/memory.ts'
-type Story={game?:Game,locked?:boolean,revision?:string,options?:string[],source?:string,memory:Memory,id:string,title:string,time:number,role:Role,lines:{role:string,content:string}[]}
+type Story={game?:Game,locked?:boolean,revision?:string,options?:string[],source?:string,memory:Memory,id:string,title:string,time:number,role:Role,lines:{role:string,content:string,partial?:boolean,requestId?:string}[]}
 const $=(s:string)=>document.querySelector(s) as HTMLElement
 const modal=$('dialog') as HTMLDialogElement
 const main=$('main')

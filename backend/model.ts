@@ -31,7 +31,7 @@ export function model(b:Record<string,string>,stored:()=>string,target?:{game?:G
     const instructions=skill(model)
     const promptMessages=instructions?messages.map((message,index)=>index===0&&message.role==='system'?{...message,content:message.content+'\\n\\n【模型 Skill】\\n'+instructions}:message):messages
     const disableThinking=b.provider==='deepseek'&&(model==='deepseek-flash'||!!tool)
-    const response=await fetch(base+'/chat/completions',{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model,messages:promptMessages,stream:!!emit,...(emit?{stream_options:{include_usage:true}}:{}),...tool,...(disableThinking?{thinking:{type:'disabled'}}:{})})})
+    const response=await fetch(base+'/chat/completions',{method:'POST',redirect:'error',signal:AbortSignal.timeout(165000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model,messages:promptMessages,...(['剧本','对话','续写','剧本设计'].includes(kind)?{max_tokens:8192}:{}),stream:!!emit,...(emit?{stream_options:{include_usage:true}}:{}),...tool,...(disableThinking?{thinking:{type:'disabled'}}:{})})})
     if(!response.ok)throw Error('API '+response.status+' · '+({401:'请检查密钥',402:'余额不足',429:'请求受限，请检查额度或稍后再试'}[response.status]||'请检查模型或服务状态'))
     const result=emit?await readCompletion(response,emit,tool?target?.game:undefined):await response.json()
     const u=result.usage
